@@ -1,25 +1,16 @@
-// Vector store service for memory and vector storage
-// This file will handle storing and retrieving vector embeddings
+import { getEmbedding, cosineSimilarity } from "./embed.js";
 
-class VectorStore {
-  constructor() {
-    // Initialize vector database connection
-  }
+const memoryStore = [];
 
-  async storeVector(id, embedding, metadata) {
-    // Store a vector embedding with metadata
-    throw new Error('Not implemented yet');
-  }
-
-  async findSimilarVectors(embedding, limit = 10) {
-    // Find similar vectors based on embedding
-    throw new Error('Not implemented yet');
-  }
-
-  async deleteVector(id) {
-    // Delete a vector by ID
-    throw new Error('Not implemented yet');
-  }
+export async function indexChunk(id, text) {
+  const vector = await getEmbedding(text);
+  memoryStore.push({ id, text, vector });
 }
 
-module.exports = VectorStore;
+export async function queryChunks(query, topK = 3) {
+  const qVec = await getEmbedding(query);
+  return memoryStore
+    .map(d => ({ ...d, score: cosineSimilarity(qVec, d.vector) }))
+    .sort((a, b) => b.score - a.score)
+    .slice(0, topK);
+}
