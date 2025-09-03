@@ -31,6 +31,92 @@ const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
 async function initializeApp() {
   try {
     await initializeVectorStore();
+    console.log('✓ Vector store initialized');
+    
+    // Index all data sources once at startup
+    console.log('🚀 Indexing all data sources...');
+    
+    // Index employees table
+    console.log('📊 Indexing employees table...');
+    const rows = await fetchTableRows('employees');
+    let indexedCount = 0;
+    for (const row of rows) {
+      try {
+        const rowText = Object.entries(row)
+          .map(([key, value]) => `${key}: ${value}`)
+          .join(', ');
+        const rowId = row.id || row.ID || Object.values(row)[0] || `row_${indexedCount}`;
+        await indexChunk(rowId, rowText);
+        indexedCount++;
+      } catch (indexError) {
+        console.error(`Failed to index row:`, indexError.message);
+      }
+    }
+    console.log(`✓ Indexed ${indexedCount} employees`);
+    
+    // Index Excel file
+    console.log('📊 Indexing Excel file...');
+    const excelPaths = ['./data/sample.xlsx', './backend/data/sample.xlsx', 'data/sample.xlsx'];
+    let excelIndexed = false;
+    for (const path of excelPaths) {
+      try {
+        const data = await readExcelFile(path);
+        let excelCount = 0;
+        for (const row of data) {
+          try {
+            const rowText = Object.entries(row)
+              .map(([key, value]) => `${key}: ${value}`)
+              .join(', ');
+            const rowId = `excel_${excelCount}`;
+            await indexChunk(rowId, rowText);
+            excelCount++;
+          } catch (indexError) {
+            console.error(`Failed to index Excel row:`, indexError.message);
+          }
+        }
+        console.log(`✓ Indexed ${excelCount} Excel rows`);
+        excelIndexed = true;
+        break;
+      } catch (error) {
+        continue;
+      }
+    }
+    if (!excelIndexed) {
+      console.log('⚠️ Excel file not found');
+    }
+    
+    // Index CSV file
+    console.log('📊 Indexing CSV file...');
+    const csvPaths = ['./data/kuwait_weather.csv', './backend/data/kuwait_weather.csv', 'data/kuwait_weather.csv'];
+    let csvIndexed = false;
+    for (const path of csvPaths) {
+      try {
+        const data = await readCsvFile(path);
+        let csvCount = 0;
+        for (const row of data) {
+          try {
+            const rowText = Object.entries(row)
+              .map(([key, value]) => `${key}: ${value}`)
+              .join(', ');
+            const rowId = `csv_${csvCount}`;
+            await indexChunk(rowId, rowText);
+            csvCount++;
+          } catch (indexError) {
+            console.error(`Failed to index CSV row:`, indexError.message);
+          }
+        }
+        console.log(`✓ Indexed ${csvCount} CSV rows`);
+        csvIndexed = true;
+        break;
+      } catch (error) {
+        continue;
+      }
+    }
+    if (!csvIndexed) {
+      console.log('⚠️ CSV file not found');
+    }
+    
+    console.log('✅ All data sources indexed successfully!');
     console.log('✓ Server initialized successfully');
   } catch (error) {
     console.error('Failed to initialize vector store:', error.message);
@@ -169,20 +255,80 @@ app.post("/ask", async (req, res) => {
  * Handle normal question answering with vector search
  */
 async function handleQuestionAnswering(question, res) {
-  // Detect counting questions and adjust retrieval strategy
-  const isCountingQuestion = question.toLowerCase().includes('how many') || 
-                            question.toLowerCase().includes('count') ||
-                            question.toLowerCase().includes('total');
+  const lowerQuestion = question.toLowerCase();
   
-  // Use more chunks for counting questions to ensure accuracy
-  const topK = isCountingQuestion ? 10 : 5;
+  // Detect different types of questions
+  const isCountingQuestion = lowerQuestion.includes('how many') || 
+                            lowerQuestion.includes('count') ||
+                            lowerQuestion.includes('total');
+  
+  const isListAllQuestion = lowerQuestion.includes('list all') || 
+                           lowerQuestion.includes('show all') ||
+                           lowerQuestion.includes('all employees') ||
+                           lowerQuestion.includes('everyone') ||
+                           lowerQuestion.includes('complete list');
+  
+  // For "list all" questions, get all data from the database directly
+  if (isListAllQuestion) {
+    try {
+      let tableName = null;
+      let allData = null;
+      
+      // Determine which table to query based on question content
+      if (lowerQuestion.includes('employee') || lowerQuestion.includes('staff')) {
+        tableName = 'employees';
+        allData = await fetchTableRows('employees');
+      }
+      // Add more table detection logic here if needed
+      
+      if (allData && allData.length > 0) {
+        const dataList = allData.map(item => {
+          if (tableName === 'employees') {
+            return `Name: ${item.name}, Age: ${item.age}, Department: ${item.department}`;
+          }
+          // Generic format for other tables
+          return Object.entries(item).map(([key, value]) => `${key}: ${value}`).join(', ');
+        }).join('\n');
+        
+        const chat = await openai.chat.completions.create({
+          model: "gpt-4o-mini",
+          messages: [
+            { 
+              role: "system", 
+              content: `You are a helpful assistant. Present the ${tableName} information in a clear, organized format.`
+            },
+            { 
+              role: "user", 
+              content: `Here are all the ${tableName}:\n${dataList}\n\nPlease present this information in a clear, organized way.`
+            },
+          ],
+        });
+
+        res.json({
+          answer: chat.choices[0].message.content,
+          sources: allData.length
+        });
+        return;
+      }
+    } catch (error) {
+      console.error('Error fetching all data:', error);
+      // Fall back to vector search if direct query fails
+    }
+  }
+  
+  // Use vector search for other questions
+  const topK = isCountingQuestion ? 15 : (isListAllQuestion ? 20 : 5);
   const results = await queryChunks(question, topK);
   const context = results.map(r => r.text).join("\n");
 
-  // Use specialized prompt for counting questions
-  const systemPrompt = isCountingQuestion 
-    ? "You are a helpful assistant. When counting items, carefully examine ALL the provided context data. Count each unique item only once. Be precise with numbers."
-    : "You are a helpful assistant. Answer questions based on the provided context. Be accurate and concise.";
+  // Use specialized prompt for different question types
+  let systemPrompt = "You are a helpful assistant. Answer questions based on the provided context. Be accurate and concise.";
+  
+  if (isCountingQuestion) {
+    systemPrompt = "You are a helpful assistant. When counting items, carefully examine ALL the provided context data. Count each unique item only once. Be precise with numbers.";
+  } else if (isListAllQuestion) {
+    systemPrompt = "You are a helpful assistant. When listing items, present them in a clear, organized format. Include all relevant details for each item.";
+  }
 
   const chat = await openai.chat.completions.create({
     model: "gpt-4o-mini",
@@ -203,9 +349,7 @@ async function handleQuestionAnswering(question, res) {
     sources: results.length
   });
 }
-
-// ==================== DATABASE OPERATIONS ====================
-
+ 
 /**
  * Detect and handle database operations (add, insert, create)
  * Returns operation result if detected, null otherwise
@@ -314,8 +458,6 @@ If you can't determine the table or data, return null.`
   }
 }
 
-// ==================== UTILITY ENDPOINTS ====================
-
 /**
  * Test database connection
  * GET /test-db
@@ -389,8 +531,8 @@ const PORT = process.env.PORT || 3000;
 app.listen(PORT, () => {
   console.log(`🚀 Server running on http://localhost:${PORT}`);
   console.log(`📚 Available endpoints:`);
-  console.log(`   POST /index/postgres - Index PostgreSQL table`);
-  console.log(`   POST /ask - Ask questions or add records`);
+  console.log(`   POST /ask - Ask questions or add records (super fast!)`);
   console.log(`   GET /vector-store/status - Check indexing status`);
   console.log(`   GET /test-db - Test database connection`);
+  console.log(`💡 All data is pre-indexed at startup for maximum speed!`);
 });
