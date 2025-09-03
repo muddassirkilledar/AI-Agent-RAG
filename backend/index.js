@@ -54,30 +54,18 @@ async function initializeApp() {
     }
     console.log(`✓ Indexed ${indexedCount} employees`);
     
-    // Index Excel file
+    // Index Excel file (all sheets)
     console.log('📊 Indexing Excel file...');
     const excelPaths = ['./data/sample.xlsx', './backend/data/sample.xlsx', 'data/sample.xlsx'];
     let excelIndexed = false;
     for (const path of excelPaths) {
       try {
-        const data = await readExcelFile(path);
-        let excelCount = 0;
-        for (const row of data) {
-          try {
-            const rowText = Object.entries(row)
-              .map(([key, value]) => `${key}: ${value}`)
-              .join(', ');
-            const rowId = `excel_${excelCount}`;
-            await indexChunk(rowId, rowText);
-            excelCount++;
-          } catch (indexError) {
-            console.error(`Failed to index Excel row:`, indexError.message);
-          }
-        }
-        console.log(`✓ Indexed ${excelCount} Excel rows`);
+        const excelCount = await ingestExcel(path);
+        console.log(`✓ Indexed ${excelCount} Excel chunks from all sheets`);
         excelIndexed = true;
         break;
       } catch (error) {
+        console.log(`Failed to index Excel file at ${path}:`, error.message);
         continue;
       }
     }
@@ -91,24 +79,12 @@ async function initializeApp() {
     let csvIndexed = false;
     for (const path of csvPaths) {
       try {
-        const data = await readCsvFile(path);
-        let csvCount = 0;
-        for (const row of data) {
-          try {
-            const rowText = Object.entries(row)
-              .map(([key, value]) => `${key}: ${value}`)
-              .join(', ');
-            const rowId = `csv_${csvCount}`;
-            await indexChunk(rowId, rowText);
-            csvCount++;
-          } catch (indexError) {
-            console.error(`Failed to index CSV row:`, indexError.message);
-          }
-        }
-        console.log(`✓ Indexed ${csvCount} CSV rows`);
+        const csvCount = await ingestCSV(path);
+        console.log(`✓ Indexed ${csvCount} CSV chunks`);
         csvIndexed = true;
         break;
       } catch (error) {
+        console.log(`Failed to index CSV file at ${path}:`, error.message);
         continue;
       }
     }
@@ -317,7 +293,7 @@ async function handleQuestionAnswering(question, res) {
   }
   
   // Use vector search for other questions
-  const topK = isCountingQuestion ? 15 : (isListAllQuestion ? 20 : 5);
+  const topK = isCountingQuestion ? 100 : (isListAllQuestion ? 50 : 5);
   const results = await queryChunks(question, topK);
   const context = results.map(r => r.text).join("\n");
 
