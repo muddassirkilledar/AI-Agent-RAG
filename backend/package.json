@@ -1,26 +1,24 @@
 {
   "name": "ai-agent",
   "version": "1.0.0",
+  "description": "AI-powered RAG system with PostgreSQL vector storage",
   "main": "index.js",
   "type": "module",
   "scripts": {
     "start": "node index.js",
-    "dev": "nodemon index.js",
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "dev": "nodemon index.js"
   },
-  "keywords": [],
+  "keywords": ["ai", "rag", "postgresql", "vector-search", "openai"],
   "author": "",
   "license": "ISC",
-  "description": "",
   "dependencies": {
     "body-parser": "^2.2.0",
     "cors": "^2.8.5",
     "csv-parser": "^3.2.0",
     "dotenv": "^17.2.1",
     "express": "^5.1.0",
-    "node-fetch": "^3.3.2",
     "openai": "^5.16.0",
     "pg": "^8.16.3",
     "xlsx": "^0.18.5"
   }
-} 
+}

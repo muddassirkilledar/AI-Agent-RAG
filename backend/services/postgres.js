@@ -1,9 +1,15 @@
 import pkg from "pg";
 const { Pool } = pkg;
 
+// ==================== DATABASE CONNECTION ====================
+
 let pool = null;
 
-function getPool() {
+/**
+ * Get or create PostgreSQL connection pool
+ * @returns {Pool} PostgreSQL connection pool
+ */
+export function getPool() {
   if (!pool) {
     pool = new Pool({
       user: process.env.PG_USER,
@@ -16,7 +22,14 @@ function getPool() {
   return pool;
 }
 
-// Add new record to a table
+// ==================== DATABASE OPERATIONS ====================
+
+/**
+ * Add a new record to any table
+ * @param {string} table - Table name
+ * @param {object} data - Data object with column-value pairs
+ * @returns {object} The inserted record
+ */
 export async function addRecord(table, data) {
   const client = await getPool().connect();
   try {
@@ -30,12 +43,11 @@ export async function addRecord(table, data) {
       throw new Error('Data object is required and cannot be empty');
     }
     
-    // Get column names and values
+    // Build dynamic INSERT query
     const columns = Object.keys(data);
     const values = Object.values(data);
     const placeholders = values.map((_, index) => `$${index + 1}`);
     
-    // Build the INSERT query
     const query = `
       INSERT INTO "${table}" (${columns.map(col => `"${col}"`).join(', ')})
       VALUES (${placeholders.join(', ')})
@@ -52,7 +64,11 @@ export async function addRecord(table, data) {
   }
 }
 
-// Fetch all rows from a table
+/**
+ * Fetch all rows from a table
+ * @param {string} table - Table name
+ * @returns {Array} Array of row objects
+ */
 export async function fetchTableRows(table) {
   const client = await getPool().connect();
   try {
@@ -61,18 +77,20 @@ export async function fetchTableRows(table) {
       throw new Error('Invalid table name');
     }
     
-    const query = `SELECT * FROM "${table}"`;
-    const res = await client.query(query);
+    const res = await client.query(`SELECT * FROM "${table}"`);
     return res.rows;
   } catch (error) {
     console.error('Database error:', error.message);
-    throw new Error(`Failed to fetch rows from table ${table}: ${error.message}`);
+    throw new Error(`Failed to fetch data from table ${table}: ${error.message}`);
   } finally {
     client.release();
   }
 }
 
-// Test database connection
+/**
+ * Test database connection
+ * @returns {boolean} True if connection successful, false otherwise
+ */
 export async function testConnection() {
   try {
     const client = await getPool().connect();
