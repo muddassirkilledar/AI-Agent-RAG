@@ -105,17 +105,3 @@ React Frontend ←→ Express.js API ←→ PostgreSQL
 - **AI**: OpenAI API (embeddings + chat completions)
 - **Search**: Vector similarity with cosine distance
 
-## 🎯 Use Cases
-
-- **Business**: Customer support, data analysis, knowledge management
-- **Developers**: API docs, database exploration, code search
-- **Data Teams**: Data exploration, report generation, analytics
-
-## 📚 More Info
-
-- **Technical Details**: See `TECHNICAL_DOCUMENTATION.md`
-- **Project Report**: See `INTERNSHIP_PROJECT_REPORT.md`
-
----
-
-**Built with ❤️ using modern AI technologies**
